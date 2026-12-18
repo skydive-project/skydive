@@ -30,6 +30,7 @@ import (
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
 	"github.com/safchain/ethtool"
+	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
 	"github.com/skydive-project/skydive/flow"
@@ -68,6 +69,7 @@ type Probe struct {
 	state         service.State        // state of the probe (running or stopped)
 	wg            sync.WaitGroup       // capture goroutines wait group
 	autoDiscovery bool                 // capture LLDP traffic on all capable interfaces
+	promiscuous   bool                 // put interfaces in promiscuous mode
 }
 
 type ifreq struct {
@@ -97,7 +99,10 @@ func addMulticastAddr(intf string, addr string) error {
 	var name [ethtool.IFNAMSIZ]byte
 	copy(name[:], []byte(intf))
 
-	mac, _ := net.ParseMAC(addr)
+	mac, err := net.ParseMAC(addr)
+	if err != nil {
+		return err
+	}
 	ifr := &ifreq{
 		ifrName:   name,
 		ifrHwaddr: rawSocketaddrFromMAC(mac),
@@ -279,11 +284,25 @@ func (p *Probe) handlePacket(n *graph.Node, ifName string, packet gopacket.Packe
 }
 
 func (p *Probe) startCapture(ifName, mac string, n *graph.Node) error {
+	if p.promiscuous {
+		link, err := netlink.LinkByName(ifName)
+		if err != nil {
+			return fmt.Errorf("failed to find interface %s for promiscuous mode: %s", ifName, err)
+		}
+		if err := netlink.SetPromiscOn(link); err != nil {
+			return fmt.Errorf("failed to enable promiscuous mode on %s: %s", ifName, err)
+		}
+	}
+
 	lldpPrefix := "01:80:c2:00:00"
 	for _, lastByte := range []byte{0x00, 0x03, 0x0e} {
 		// Add multicast address so that the kernel does not discard it
 		if err := addMulticastAddr(ifName, fmt.Sprintf("%s:%02X", lldpPrefix, lastByte)); err != nil {
-			return fmt.Errorf("Failed to add multicast address: %s", err)
+			if p.promiscuous {
+				p.Ctx.Logger.Warningf("Ignoring multicast address on %s because promiscuous mode is enabled: %s", ifName, err)
+				break
+			}
+			return fmt.Errorf("failed to add LLDP multicast address on %s: %s; set agent.topology.lldp.promiscuous: true if the interface or its virtual switch does not deliver multicast", ifName, err)
 		}
 	}
 
@@ -451,6 +470,7 @@ func NewProbe(ctx tp.Context, bundle *probe.Bundle) (probe.Handler, error) {
 		interfaceMap:  interfaceMap,
 		state:         service.StoppedState,
 		autoDiscovery: len(interfaces) == 0,
+		promiscuous:   ctx.Config.GetBool("agent.topology.lldp.promiscuous"),
 	}, nil
 }
 

@@ -252,6 +252,11 @@ agent:
       interfaces:
         # - eth0
 
+      # Enable promiscuous mode on interfaces used to capture LLDP.
+      # Use this when a virtual interface or its bridge does not deliver
+      # multicast LLDP frames unless promiscuous mode is enabled.
+      promiscuous: false
+
     libvirt:
       # url: qemu:///system
 
