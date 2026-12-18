@@ -15,6 +15,8 @@ func (obj *InterfaceMetric) GetFieldInt64(key string) (int64, error) {
 	switch key {
 	case "Collisions":
 		return int64(obj.Collisions), nil
+	case "FlowCount":
+		return int64(obj.FlowCount), nil
 	case "Multicast":
 		return int64(obj.Multicast), nil
 	case "RxBytes":
@@ -74,6 +76,7 @@ func (obj *InterfaceMetric) GetFieldString(key string) (string, error) {
 func (obj *InterfaceMetric) GetFieldKeys() []string {
 	return []string{
 		"Collisions",
+		"FlowCount",
 		"Multicast",
 		"RxBytes",
 		"RxCompressed",

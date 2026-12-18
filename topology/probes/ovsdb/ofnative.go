@@ -487,6 +487,7 @@ func (probe *ofProbe) handleFlowStats(xid uint32, rule *ofRule, actions, writeAc
 	currMetric := &topology.InterfaceMetric{
 		RxPackets: stats.PacketCount,
 		RxBytes:   stats.ByteCount,
+		FlowCount: stats.FlowCount,
 	}
 
 	tr := probe.Ctx.Graph.StartMetadataTransaction(node)
