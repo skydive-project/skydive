@@ -53,6 +53,11 @@ options:
     password:
         description:
             - password authentication parameter
+    cookies:
+        description:
+            - cookies sent to the analyzer, as a dictionary of cookie names to
+              values; useful when Skydive is configured with http.cookie
+        default: {}
     nodes:
         description:
             - list of nodes
@@ -148,6 +153,7 @@ def run_module():
         insecure=dict(type='bool', default=False),
         username=dict(type='str', default=""),
         password=dict(type='str', default="", no_log=True),
+        cookies=dict(type='dict', default=dict(), no_log=True),
         nodes=dict(type='list', required=True),
         host=dict(type='str', default=""),
     )
@@ -174,6 +180,7 @@ def run_module():
                             insecure=module.params["insecure"],
                             username=module.params["username"],
                             password=module.params["password"],
+                            cookie=module.params["cookies"],
                             module=module,
                             params=module.params,
                             result=result)

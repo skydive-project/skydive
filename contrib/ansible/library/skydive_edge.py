@@ -49,6 +49,11 @@ options:
     password:
         description:
             - password authentication parameter
+    cookies:
+        description:
+            - cookies sent to the analyzer, as a dictionary of cookie names to
+              values; useful when Skydive is configured with http.cookie
+        default: {}
     name:
         description:
             - name of the node
@@ -174,7 +179,8 @@ def get_node_id(module, node_selector):
         restclient = RESTClient(module.params["analyzer"], scheme=scheme,
                                 insecure=module.params["insecure"],
                                 username=module.params["username"],
-                                password=module.params["password"])
+                                password=module.params["password"],
+                                cookies=module.params["cookies"])
         nodes = restclient.lookup_nodes(node_selector)
         if len(nodes) == 0:
             raise Exception("Node not found: %s" % node_selector)
@@ -194,6 +200,7 @@ def run_module():
         insecure=dict(type='bool', default=False),
         username=dict(type='str', default=""),
         password=dict(type='str', default="", no_log=True),
+        cookies=dict(type='dict', default=dict(), no_log=True),
         relation_type=dict(type='str', required=True),
         node1=dict(type='str', required=True),
         node2=dict(type='str', required=True),
@@ -230,6 +237,7 @@ def run_module():
                             insecure=module.params["insecure"],
                             username=module.params["username"],
                             password=module.params["password"],
+                            cookie=module.params["cookies"],
                             module=module,
                             params=module.params,
                             node1=node1,
