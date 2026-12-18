@@ -267,6 +267,10 @@ func (p *ProbeHandler) registerContainer(path string) error {
 
 	nsHandle, err := netns.GetFromPid(state.InitProcessPid)
 	if err != nil {
+		if os.IsNotExist(err) {
+			p.Ctx.Logger.Debugf("Skipping runc container %s: the network namespace of PID %d no longer exists", state.ID, state.InitProcessPid)
+			return nil
+		}
 		return errors.Wrapf(err, "unable to open netns, pid %d, state file %s", state.InitProcessPid, path)
 	}
 	defer nsHandle.Close()

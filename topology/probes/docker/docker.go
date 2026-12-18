@@ -1,3 +1,4 @@
+//go:build linux
 // +build linux
 
 /*
@@ -79,6 +80,7 @@ func (p *ProbeHandler) registerContainer(id string) {
 
 	nsHandle, err := netns.GetFromPid(info.State.Pid)
 	if err != nil {
+		p.Ctx.Logger.Warningf("Failed to open the network namespace of Docker container %s (PID %d): %s", id, info.State.Pid, err)
 		return
 	}
 	defer nsHandle.Close()

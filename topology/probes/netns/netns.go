@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"io/ioutil"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -85,43 +84,32 @@ func (ns *NetNs) Equal(o *NetNs) bool {
 	return (ns.dev == o.dev && ns.ino == o.ino)
 }
 
+const nsfsMagic = 0x6e736673
+
 func (u *ProbeHandler) checkNamespace(path string) error {
 	// When a new network namespace has been seen by inotify, the path to
 	// the namespace may still be a regular file, not a bind mount to the
 	// file in /proc/<pid>/tasks/<tid>/ns/net yet, so we wait a bit for the
-	// bind mount to be set up
-
+	// bind mount to be set up.
+	//
+	// A namespace file belongs to the nsfs filesystem, whether it is a
+	// /proc/<pid>/ns/net symlink or a bind mount created by `ip netns add`.
+	// Checking the filesystem type avoids rejecting valid namespaces that
+	// live on the same device as their parent directory.
 	return retry.Do(func() error {
-		var stats, parentStats syscall.Stat_t
 		fd, err := syscall.Open(path, syscall.O_RDONLY, 0)
 		if err != nil {
 			return err
 		}
+		defer syscall.Close(fd)
 
-		err = syscall.Fstat(fd, &stats)
-		syscall.Close(fd)
-		if err != nil {
+		var statfs syscall.Statfs_t
+		if err := syscall.Fstatfs(fd, &statfs); err != nil {
 			return err
 		}
 
-		if (stats.Mode & syscall.S_IFLNK) > 0 {
-			// check if the link is a regular link or could be netns
-			b := make([]byte, 256)
-			n, err := syscall.Readlink(path, b)
-			if err == nil {
-				var lstat syscall.Stat_t
-				if err := syscall.Lstat(string(b[:n]), &lstat); err != nil && lstat.Dev == 0 {
-					return nil
-				}
-			}
-		}
-
-		if parent := filepath.Dir(path); parent != "" {
-			if err := syscall.Stat(parent, &parentStats); err == nil {
-				if stats.Dev == parentStats.Dev {
-					return fmt.Errorf("%s does not seem to be a valid namespace", path)
-				}
-			}
+		if uint32(statfs.Type) != nsfsMagic {
+			return fmt.Errorf("%s is not a network namespace", path)
 		}
 
 		return nil

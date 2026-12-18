@@ -168,6 +168,10 @@ func NewTopologyProbeBundle(g *graph.Graph, hostNode *graph.Node) (*probe.Bundle
 
 		handler, err := NewTopologyProbe(t, ctx, bundle)
 		if err != nil {
+			if err == probe.ErrNotImplemented {
+				logging.GetLogger().Infof("Probe %s is not available in this build, skipping it", t)
+				continue
+			}
 			return nil, err
 		} else if handler != nil {
 			bundle.AddHandler(t, handler)
