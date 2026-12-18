@@ -98,6 +98,7 @@ Open a browser to http://localhost:8082 to access the analyzer Web UI.
 Skydive documentation can be found here:
 
 * http://skydive.network/documentation
+* [Build and configure a topology plugin](plugin/README.md)
 
 The Skydive REST API is described using swagger [here](http://skydive.network/swagger).
 
