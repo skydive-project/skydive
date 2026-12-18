@@ -1,2 +1,4 @@
-FROM fedora:30
-RUN dnf install -y kernel-devel make binutils golang go-bindata git cmake gcc g++ llvm clang
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends clang llvm make libc6-dev linux-libc-dev \
+    && rm -rf /var/lib/apt/lists/*

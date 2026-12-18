@@ -2,10 +2,13 @@ LLC ?= llc
 CLANG ?= clang
 DOCKER_FILE ?= Dockerfile
 DOCKER_EBPF_BUILDER_IMAGE ?= skydive/ebpf-builder
+# The published builder is amd64-only. Build natively elsewhere. Override
+# with EBPF_BUILDER_MODE=pull for a custom multi-architecture image.
+EBPF_BUILDER_MODE ?= $(if $(filter x86_64 amd64,$(shell uname -m)),pull,build)
 UID ?= $(shell id -u)
 GID ?= $(shell id -g)
 
-.PHONY: clean build-ebpf-docker-image docker-ebpf-build
+.PHONY: clean build-ebpf-docker-image pull-ebpf-docker-image docker-ebpf-build
 
 ebpf-build: flow-gre.o flow.o
 
@@ -33,9 +36,9 @@ build-ebpf-docker-image:
 	docker build -t $(DOCKER_EBPF_BUILDER_IMAGE) -f $(DOCKER_FILE) .
 
 pull-ebpf-docker-image:
-	docker pull $(DOCKER_EBPF_BUILDER_IMAGE):latest
+	docker pull $(DOCKER_EBPF_BUILDER_IMAGE)
 
-docker-ebpf-build: pull-ebpf-docker-image
+docker-ebpf-build: $(EBPF_BUILDER_MODE)-ebpf-docker-image
 	docker run --rm \
 		--env=UID=$(UID) \
 		--env=GID=$(GID) \
