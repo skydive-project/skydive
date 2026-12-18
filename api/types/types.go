@@ -65,7 +65,7 @@ type Capture struct {
 	SamplingRate uint32 `json:"SamplingRate" yaml:"SamplingRate"`
 	// Polling interval for SFlow counters, 0: no counter samples
 	PollingInterval uint32 `json:"PollingInterval" yaml:"PollingInterval"`
-	// Maximum number of raw packets captured, 0: no packet, -1: unlimited
+	// Maximum number of raw packets per flow. Zero disables raw packet storage.
 	RawPacketLimit int `json:"RawPacketLimit,omitempty" valid:"isValidRawPacketLimit" yaml:"RawPacketLimit"`
 	// Packet header size to consider
 	HeaderSize int `json:"HeaderSize,omitempty" valid:"isValidCaptureHeaderSize" yaml:"HeaderSize"`

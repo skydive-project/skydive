@@ -17,7 +17,29 @@
 
 package validator
 
-import "testing"
+import (
+	"strconv"
+	"testing"
+)
+
+func TestRawPacketLimit(t *testing.T) {
+	for _, tc := range []struct {
+		limit int
+		valid bool
+	}{{-1, false}, {0, true}, {1, true}, {10, true}, {11, false}} {
+		err := isValidRawPacketLimit(tc.limit, "")
+		if (err == nil) != tc.valid {
+			t.Errorf("limit %d: valid = %t, error = %v", tc.limit, tc.valid, err)
+		}
+	}
+	if strconv.IntSize == 64 {
+		for _, n := range []int64{1 << 32, 1<<32 + 1, -1 << 32} {
+			if isValidRawPacketLimit(int(n), "") == nil {
+				t.Errorf("out-of-range limit %d was accepted", n)
+			}
+		}
+	}
+}
 
 type bpfTest struct {
 	BPFFilter string `valid:"isBPFFilter"`

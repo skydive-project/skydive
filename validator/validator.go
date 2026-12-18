@@ -62,7 +62,7 @@ var (
 	}
 	// RawPacketLimitNotValid validator
 	RawPacketLimitNotValid = func(min, max uint32) error {
-		return valid.TextErr{Err: fmt.Errorf("A valid raw packet limit size is > %d && <= %d", min, max)}
+		return valid.TextErr{Err: fmt.Errorf("Raw packet limit must be between %d and %d inclusive", min, max)}
 	}
 	//LayerKeyModeNotValid validator
 	LayerKeyModeNotValid = func() error {
@@ -222,10 +222,7 @@ func isValidCaptureHeaderSize(v interface{}, param string) error {
 
 func isValidRawPacketLimit(v interface{}, param string) error {
 	limit, ok := v.(int)
-	l := uint32(limit)
-	// The current limitation of 10 packet could be removed once flow will be
-	// transferred over tcp.
-	if !ok || l < 0 || l > flow.MaxRawPacketLimit {
+	if !ok || limit < 0 || limit > int(flow.MaxRawPacketLimit) {
 		return RawPacketLimitNotValid(0, flow.MaxRawPacketLimit)
 	}
 
