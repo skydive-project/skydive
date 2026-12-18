@@ -39,10 +39,17 @@ import (
 )
 
 const (
-	maxMessageSize   = 0
-	writeWait        = 10 * time.Second
-	defaultQueueSize = 10000
+	defaultMaxMessageSize = 64 << 20
+	writeWait             = 10 * time.Second
+	defaultQueueSize      = 10000
 )
+
+func messageReadLimit(size int64) int64 {
+	if size <= 0 {
+		return defaultMaxMessageSize
+	}
+	return size
+}
 
 // ConnState describes the connection state
 type ConnState service.State
@@ -180,6 +187,7 @@ type ClientOpts struct {
 	AuthOpts         *shttp.AuthenticationOpts
 	Headers          http.Header
 	QueueSize        int
+	MaxMessageSize   int64 // Maximum received message size in bytes. Nonpositive values use 64 MiB.
 	WriteCompression bool
 	TLSConfig        *tls.Config
 	Logger           logging.Logger
@@ -569,6 +577,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		return errors.New("X-Service-Type header not provided")
 	}
 
+	c.conn.SetReadLimit(messageReadLimit(c.Opts.MaxMessageSize))
 	c.conn.SetPingHandler(nil)
 	c.conn.EnableWriteCompression(c.writeCompression)
 
