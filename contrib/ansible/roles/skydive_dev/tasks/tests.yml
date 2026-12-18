@@ -22,6 +22,7 @@
     - mock
     - podman
     - bc
+    - jq
 
 - package:
     name: "{{ item }}"
@@ -30,7 +31,6 @@
     - perl-Graph-Easy
     - python3-virtualenv
     - inotify-tools
-    - jq
     - aria2
   when: ansible_distribution == "Fedora"
 

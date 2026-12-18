@@ -6,12 +6,14 @@ UID ?= $(shell id -u)
 GID ?= $(shell id -g)
 
 .PHONY: clean build-ebpf-docker-image docker-ebpf-build
+.DELETE_ON_ERROR:
 
 ebpf-build: flow-gre.o flow.o
 
 all: clean docker-ebpf-build
 
 %.o: %.c
+	rm -f $@ ebpf.bc
 	$(CLANG) \
 		-I$${GOPATH}/pkg/mod/github.com/iovisor/gobpf@v0.0.0-20200329161226-8b2cce9dac28/elf/include \
 		-D__KERNEL__ -D__ASM_SYSREG_H -D__TARGET_ARCH_BPF -Wno-unused-value -Wno-pointer-sign \
