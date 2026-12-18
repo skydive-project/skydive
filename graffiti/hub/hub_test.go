@@ -225,14 +225,12 @@ func TestReplication(t *testing.T) {
 	firstHub := cluster.hubs[0]
 	crudClient := firstHub.crudClient
 
-	hostname := firstHub.httpServer.Host
-	origin := graph.Origin(hostname, "test")
 	metadata := graph.Metadata{
 		"Name": "test-name",
 		"Type": "test-type",
 	}
 	id := graph.GenID()
-	node := types.Node(*graph.CreateNode(id, metadata, graph.Time(time.Now()), hostname, origin))
+	node := createHubNode(firstHub.Hub, id, metadata)
 
 	if err := crudClient.Create("node", &node, nil); err != nil {
 		t.Error(err)
@@ -265,7 +263,7 @@ func TestReplication(t *testing.T) {
 func createHubNode(hub *Hub, id graph.Identifier, metadata graph.Metadata) types.Node {
 	hostname := hub.httpServer.Host
 	origin := graph.Origin(hostname, "test")
-	return types.Node(*graph.CreateNode(id, metadata, graph.Time(time.Now()), hostname, origin))
+	return types.Node{Node: graph.CreateNode(id, metadata, graph.Time(time.Now()), hostname, origin)}
 }
 
 func startHubs(t *testing.T, hubs []*testHub) {

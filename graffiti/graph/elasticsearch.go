@@ -374,11 +374,14 @@ func (b *ElasticSearchBackend) MetadataUpdated(i interface{}) error {
 	return err
 }
 
-// Query the database for a "node" or "edge"
-// Return a channel where the hits will be send.
-// Done channel indicates the query has finished
+// Query streams node or edge hits and closes the channel on completion.
 func (b *ElasticSearchBackend) Query(typ string, tsq *TimedSearchQuery, scrollAPI bool, hits chan<- *elastic.SearchHit) {
-	// close the channel to notify the consumer that all data has been sent
+	if err := b.query(typ, tsq, scrollAPI, hits); err != nil {
+		b.logger.Errorf("Failed to query Elasticsearch for %s: %v", typ, err)
+	}
+}
+
+func (b *ElasticSearchBackend) query(typ string, tsq *TimedSearchQuery, scrollAPI bool, hits chan<- *elastic.SearchHit) error {
 	defer close(hits)
 
 	fltrs := []elastic.Query{
@@ -400,73 +403,63 @@ func (b *ElasticSearchBackend) Query(typ string, tsq *TimedSearchQuery, scrollAP
 	mustQuery := elastic.NewBoolQuery().Must(fltrs...)
 
 	if scrollAPI {
-		err := b.client.Scroll(hits, mustQuery, tsq.SearchQuery, b.liveIndex.Alias(b.indexPrefix), b.archiveIndex.IndexWildcard(b.indexPrefix))
-		if err != nil {
-			b.logger.Errorf("Failed to query ElasticSearch Scroll API: %v", err)
-		}
-	} else {
-		out, err := b.client.Search(mustQuery, tsq.SearchQuery, b.liveIndex.Alias(b.indexPrefix), b.archiveIndex.IndexWildcard(b.indexPrefix))
-		if err != nil {
-			b.logger.Errorf("Failed to query ElasticSearch Search API: %v", err)
-			return
-		}
-		// If the seach query is correct, send all the hits to the consumer
-		for _, h := range out.Hits.Hits {
-			hits <- h
-		}
+		return b.client.Scroll(hits, mustQuery, tsq.SearchQuery, b.liveIndex.Alias(b.indexPrefix), b.archiveIndex.IndexWildcard(b.indexPrefix))
 	}
+	out, err := b.client.Search(mustQuery, tsq.SearchQuery, b.liveIndex.Alias(b.indexPrefix), b.archiveIndex.IndexWildcard(b.indexPrefix))
+	if err != nil {
+		return err
+	}
+	for _, h := range out.Hits.Hits {
+		hits <- h
+	}
+	return nil
 }
 
-// searchNodes search nodes matching the query
-func (b *ElasticSearchBackend) searchNodes(tsq *TimedSearchQuery, scrollAPI bool) (nodes []*Node) {
-	// Channel to get results from the query
+// Closing hits alone cannot distinguish an empty index from a failed scroll.
+func searchElements[T Node | Edge](b *ElasticSearchBackend, typ string, tsq *TimedSearchQuery, scrollAPI bool) ([]*T, error) {
 	hits := make(chan *elastic.SearchHit, 100)
+	done := make(chan error, 1)
+	go func() {
+		done <- b.query(typ, tsq, scrollAPI, hits)
+	}()
 
-	// New goroutine to execute the get the data from ElasticSearch
-	go b.Query(nodeType, tsq, scrollAPI, hits)
-
-	// Get all the hits till the channel is closed by the producer (elasticsearch client)
-	for d := range hits {
-		var node Node
-		if err := json.Unmarshal(d.Source, &node); err != nil {
-			b.logger.Errorf("Failed to unmarshal node %s: %s", err, string(d.Source))
+	var elements []*T
+	var decodeErr error
+	// Always drain the producer, even if an earlier hit could not be decoded.
+	for hit := range hits {
+		var element T
+		if err := json.Unmarshal(hit.Source, &element); err != nil {
+			if decodeErr == nil {
+				decodeErr = fmt.Errorf("decode %s %q: %w", typ, hit.Id, err)
+			}
 			continue
 		}
-		nodes = append(nodes, &node)
+		elements = append(elements, &element)
 	}
-
-	return
+	if err := <-done; err != nil {
+		return nil, err
+	}
+	return elements, decodeErr
 }
 
-// searchEdges search edges matching the query
-func (b *ElasticSearchBackend) searchEdges(tsq *TimedSearchQuery, scrollAPI bool) (edges []*Edge) {
-	// Channel to get results from the query
-	hits := make(chan *elastic.SearchHit, 100)
-
-	// New goroutine to execute the get the data from ElasticSearch
-	go b.Query(edgeType, tsq, scrollAPI, hits)
-
-	for d := range hits {
-		var edge Edge
-		if err := json.Unmarshal(d.Source, &edge); err != nil {
-			b.logger.Errorf("Failed to unmarshal edge %s: %s", err, string(d.Source))
-			continue
-		}
-		edges = append(edges, &edge)
+func (b *ElasticSearchBackend) searchNodes(tsq *TimedSearchQuery, scrollAPI bool) []*Node {
+	nodes, err := searchElements[Node](b, nodeType, tsq, scrollAPI)
+	if err != nil {
+		b.logger.Errorf("Failed to read Elasticsearch nodes: %v", err)
 	}
+	return nodes
+}
 
-	return
+func (b *ElasticSearchBackend) searchEdges(tsq *TimedSearchQuery, scrollAPI bool) []*Edge {
+	edges, err := searchElements[Edge](b, edgeType, tsq, scrollAPI)
+	if err != nil {
+		b.logger.Errorf("Failed to read Elasticsearch edges: %v", err)
+	}
+	return edges
 }
 
 // GetEdges returns a list of edges within time slice, matching metadata
 func (b *ElasticSearchBackend) GetEdges(t Context, m ElementMatcher) []*Edge {
-	return b.getEdges(t, m, false)
-}
-
-// getEdges returns a list of edges within time slice, matching metadata
-// It uses the Search API if scrollAPI is false.
-// Otherwise, use the Scroll API.
-func (b *ElasticSearchBackend) getEdges(t Context, m ElementMatcher, scrollAPI bool) []*Edge {
 	var filter *filters.Filter
 	if m != nil {
 		f, err := m.Filter()
@@ -485,7 +478,7 @@ func (b *ElasticSearchBackend) getEdges(t Context, m ElementMatcher, scrollAPI b
 		SearchQuery:   searchQuery,
 		TimeFilter:    getTimeFilter(t.TimeSlice),
 		ElementFilter: filter,
-	}, scrollAPI)
+	}, false)
 
 	if t.TimePoint {
 		edges = dedupEdges(edges)
@@ -496,13 +489,6 @@ func (b *ElasticSearchBackend) getEdges(t Context, m ElementMatcher, scrollAPI b
 
 // GetNodes returns a list of nodes within time slice, matching metadata
 func (b *ElasticSearchBackend) GetNodes(t Context, m ElementMatcher) []*Node {
-	return b.getNodes(t, m, false)
-}
-
-// getNodes returns a list of nodes within time slice, matching metadata.
-// It uses the Search API if scrollAPI is false.
-// Otherwise, use the Scroll API.
-func (b *ElasticSearchBackend) getNodes(t Context, m ElementMatcher, scrollAPI bool) []*Node {
 	var filter *filters.Filter
 	if m != nil {
 		f, err := m.Filter()
@@ -521,7 +507,7 @@ func (b *ElasticSearchBackend) getNodes(t Context, m ElementMatcher, scrollAPI b
 		SearchQuery:   searchQuery,
 		TimeFilter:    getTimeFilter(t.TimeSlice),
 		ElementFilter: filter,
-	}, scrollAPI)
+	}, false)
 
 	if len(nodes) > 1 && t.TimePoint {
 		nodes = dedupNodes(nodes)
@@ -663,28 +649,41 @@ func (b *ElasticSearchBackend) FlushElements(m ElementMatcher) error {
 	return b.client.UpdateByScript(query, script, b.liveIndex.Alias(b.indexPrefix), b.archiveIndex.IndexWildcard(b.indexPrefix))
 }
 
-// Sync adds all the nodes and edges with the specified filter into an other graph
+// Sync adds matching live nodes and edges to another graph.
 func (b *ElasticSearchBackend) Sync(g *Graph, elementFilter *ElementFilter) error {
-	// re-insert valid nodes and edges
-	for _, node := range b.getNodes(Context{}, elementFilter, true) {
-		g.NodeAdded(node)
+	// Complete both scrolls before changing the graph or its revision cache.
+	q := &TimedSearchQuery{TimeFilter: getTimeFilter(nil)}
+	if elementFilter != nil {
+		q.ElementFilter = elementFilter.filter
+	}
+	nodes, err := searchElements[Node](b, nodeType, q, true)
+	if err != nil {
+		return fmt.Errorf("load Elasticsearch nodes: %w", err)
+	}
+	edges, err := searchElements[Edge](b, edgeType, q, true)
+	if err != nil {
+		return fmt.Errorf("load Elasticsearch edges: %w", err)
+	}
 
+	for _, node := range nodes {
 		raw, err := nodeToRaw(node)
 		if err != nil {
 			return err
 		}
-
+		if err := g.NodeAdded(node); err != nil {
+			return fmt.Errorf("restore node %s: %w", node.ID, err)
+		}
 		b.prevRevision[node.ID] = raw
 	}
 
-	for _, edge := range b.getEdges(Context{}, elementFilter, true) {
-		g.EdgeAdded(edge)
-
+	for _, edge := range edges {
 		raw, err := edgeToRaw(edge)
 		if err != nil {
 			return err
 		}
-
+		if err := g.EdgeAdded(edge); err != nil {
+			return fmt.Errorf("restore edge %s: %w", edge.ID, err)
+		}
 		b.prevRevision[edge.ID] = raw
 	}
 

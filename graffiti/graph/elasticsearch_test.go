@@ -19,12 +19,14 @@ package graph
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/go-test/deep"
 	"github.com/olivere/elastic/v7"
 
+	etcd "github.com/skydive-project/skydive/graffiti/etcd/client"
 	"github.com/skydive-project/skydive/graffiti/filters"
 	"github.com/skydive-project/skydive/graffiti/storage"
 	es "github.com/skydive-project/skydive/graffiti/storage/elasticsearch"
@@ -38,9 +40,14 @@ type fakeESClient struct {
 	indices      map[string]*fakeESIndex
 	searches     []elastic.Query
 	searchResult elastic.SearchResult
+	listener     storage.EventListener
+	scroll       func(chan<- *elastic.SearchHit) error
 }
 
 func (f *fakeESClient) Scroll(hits chan<- *elastic.SearchHit, query elastic.Query, pagination filters.SearchQuery, indices ...string) error {
+	if f.scroll != nil {
+		return f.scroll(hits)
+	}
 	return nil
 }
 
@@ -88,8 +95,12 @@ func (f *fakeESClient) Search(query elastic.Query, fsq filters.SearchQuery, indi
 	return &f.searchResult, nil
 }
 func (f *fakeESClient) Start() {
+	if f.listener != nil {
+		f.listener.OnStarted()
+	}
 }
 func (f *fakeESClient) AddEventListener(l storage.EventListener) {
+	f.listener = l
 }
 func (f *fakeESClient) UpdateByScript(query elastic.Query, script *elastic.Script, indices ...string) error {
 	return nil
@@ -102,6 +113,84 @@ func newElasticsearchGraph(t *testing.T) (*Graph, *fakeESClient) {
 	b := newElasticSearchBackendFromClient(client, "skydive_", es.Index{Name: "topology_live"}, es.Index{Name: "topology_archive"}, nil)
 	client.searchResult.Hits = &elastic.SearchHits{}
 	return NewGraph("host1", b, "graph-test.host1"), client
+}
+
+type syncElection struct{ etcd.MasterElection }
+
+func (e syncElection) NewElection(string) etcd.MasterElection { return e }
+func (syncElection) StartAndWait()                            {}
+func (syncElection) IsMaster() bool                           { return true }
+
+type syncListener struct{ ready bool }
+
+func (l *syncListener) OnStarted() { l.ready = true }
+
+func TestElasticsearchInitialSync(t *testing.T) {
+	scrollErr := errors.New("live index unavailable")
+	for _, tc := range []struct {
+		name      string
+		failAt    int
+		malformed bool
+		empty     bool
+	}{
+		{name: "complete"},
+		{name: "empty index", empty: true},
+		{name: "index unavailable", failAt: 1, empty: true},
+		{name: "partial nodes", failAt: 1},
+		{name: "partial edges", failAt: 2},
+		{name: "malformed hit", malformed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g, client := newElasticsearchGraph(t)
+			backend := g.backend.(*ElasticSearchBackend)
+			cache, err := NewCachedBackend(backend, syncElection{}, "host1", "analyzer")
+			if err != nil {
+				t.Fatal(err)
+			}
+			listener := &syncListener{}
+			cache.AddListener(listener)
+			calls := 0
+			client.scroll = func(hits chan<- *elastic.SearchHit) error {
+				calls++
+				if tc.malformed {
+					hits <- &elastic.SearchHit{Source: json.RawMessage(`{}`)}
+					// The reader must keep draining after the first bad document.
+					for i := 0; i < 110; i++ {
+						hits <- &elastic.SearchHit{Source: json.RawMessage(`{"ID":"a"}`)}
+					}
+				} else if !tc.empty {
+					if calls == 1 {
+						hits <- &elastic.SearchHit{Source: json.RawMessage(`{"ID":"a"}`)}
+						hits <- &elastic.SearchHit{Source: json.RawMessage(`{"ID":"b"}`)}
+					} else {
+						hits <- &elastic.SearchHit{Source: json.RawMessage(`{"ID":"ab","Parent":"a","Child":"b"}`)}
+					}
+				}
+				if calls == tc.failAt {
+					return scrollErr
+				}
+				return nil
+			}
+
+			err = cache.Start()
+			wantFailure := tc.failAt != 0 || tc.malformed
+			if (err != nil) != wantFailure || listener.ready == wantFailure {
+				t.Fatalf("Start returned %v, ready=%t", err, listener.ready)
+			}
+			if tc.failAt != 0 && !errors.Is(err, scrollErr) {
+				t.Fatalf("lost scroll error: %v", err)
+			}
+			wantNodes, wantEdges := 2, 1
+			if wantFailure || tc.empty {
+				wantNodes, wantEdges = 0, 0
+			}
+			nodes := cache.GetNodes(Context{}, nil)
+			edges := cache.GetEdges(Context{}, nil)
+			if len(nodes) != wantNodes || len(edges) != wantEdges || len(backend.prevRevision) != wantNodes+wantEdges {
+				t.Fatalf("nodes=%d, edges=%d, revisions=%d", len(nodes), len(edges), len(backend.prevRevision))
+			}
+		})
+	}
 }
 
 func TestElasticsearchNode(t *testing.T) {
