@@ -25,6 +25,7 @@ import (
 	"io/ioutil"
 	"math/rand"
 	"os"
+	"os/exec"
 	"sync"
 	"time"
 
@@ -208,6 +209,30 @@ func (r *Runtime) registerStandardLibray() {
 		t, _ := call.Argument(0).ToInteger()
 		time.Sleep(time.Duration(t) * time.Millisecond)
 		return otto.NullValue()
+	})
+	r.Set("execute", func(call otto.FunctionCall) otto.Value {
+		if len(call.ArgumentList) < 1 || !call.Argument(0).IsString() {
+			return r.MakeCustomError("MissingArgument", "Execute requires a command string parameter")
+		}
+
+		args := make([]string, 0, len(call.ArgumentList)-1)
+		for _, arg := range call.ArgumentList[1:] {
+			if !arg.IsString() {
+				return r.MakeCustomError("WrongArgument", "Execute arguments must be strings")
+			}
+			args = append(args, arg.String())
+		}
+
+		output, err := exec.Command(call.Argument(0).String(), args...).CombinedOutput()
+		if err != nil {
+			return r.MakeCustomError("ExecuteError", fmt.Sprintf("%s: %s", err, output))
+		}
+
+		value, err := call.Otto.ToValue(string(output))
+		if err != nil {
+			return r.MakeCustomError("WrongValue", err.Error())
+		}
+		return value
 	})
 }
 
