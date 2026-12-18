@@ -21,6 +21,8 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/safchain/insanelock"
@@ -962,39 +964,6 @@ func (g *Graph) getNeighborNodes(n *Node, em ElementMatcher) (nodes []*Node) {
 	return nodes
 }
 
-func (g *Graph) findNodeMatchMetadata(nodesMap map[Identifier]*Node, m ElementMatcher) *Node {
-	for _, n := range nodesMap {
-		if n.MatchMetadata(m) {
-			return n
-		}
-	}
-	return nil
-}
-
-func getNodeMinDistance(nodesMap map[Identifier]*Node, distance map[Identifier]uint) *Node {
-	min := ^uint(0)
-	var minID Identifier
-	for ID, d := range distance {
-		_, ok := nodesMap[ID]
-		if !ok {
-			continue
-		}
-		if string(minID) == "" {
-			minID = ID
-		}
-
-		if d < min {
-			min = d
-			minID = ID
-		}
-	}
-	n, ok := nodesMap[minID]
-	if !ok {
-		return nil
-	}
-	return n
-}
-
 // GetNodesMap returns a map of nodes within a time slice
 func (g *Graph) GetNodesMap(t Context) map[Identifier]*Node {
 	nodes := g.backend.GetNodes(t, nil)
@@ -1005,57 +974,40 @@ func (g *Graph) GetNodesMap(t Context) map[Identifier]*Node {
 	return nodesMap
 }
 
-// LookupShortestPath based on Dijkstra algorithm
+// LookupShortestPath returns a shortest path from n to any node matching m,
+// traversing only edges matching em. Equal-length paths are ordered by node IDs.
 func (g *Graph) LookupShortestPath(n *Node, m ElementMatcher, em ElementMatcher) []*Node {
-	nodesMap := g.GetNodesMap(g.context)
-	target := g.findNodeMatchMetadata(nodesMap, m)
-	if target == nil {
+	if n == nil || g.GetNode(n.ID) == nil {
 		return []*Node{}
 	}
-	distance := make(map[Identifier]uint, len(nodesMap))
-	previous := make(map[Identifier]*Node, len(nodesMap))
 
-	for _, v := range nodesMap {
-		distance[v.ID] = ^uint(0)
-	}
-	distance[target.ID] = uint(0)
-
-	for len(nodesMap) > 0 {
-		u := getNodeMinDistance(nodesMap, distance)
-		if u == nil {
-			break
+	// All edges have unit cost. Searching breadth-first from the source avoids
+	// choosing an arbitrary, possibly unreachable, matching destination.
+	queue := []*Node{n}
+	previous := map[Identifier]*Node{n.ID: nil}
+	for len(queue) > 0 {
+		u := queue[0]
+		queue = queue[1:]
+		if u.MatchMetadata(m) {
+			var path []*Node
+			for v := u; v != nil; v = previous[v.ID] {
+				path = append(path, v)
+			}
+			slices.Reverse(path)
+			return path
 		}
-		delete(nodesMap, u.ID)
 
-		for _, v := range g.getNeighborNodes(u, em) {
-			if _, ok := nodesMap[v.ID]; !ok {
+		neighbors := g.getNeighborNodes(u, em)
+		sort.Slice(neighbors, func(i, j int) bool { return neighbors[i].ID < neighbors[j].ID })
+		for _, v := range neighbors {
+			if _, seen := previous[v.ID]; seen {
 				continue
 			}
-			alt := distance[u.ID] + 1
-			if alt < distance[v.ID] {
-				distance[v.ID] = alt
-				previous[v.ID] = u
-			}
+			previous[v.ID] = u
+			queue = append(queue, v)
 		}
 	}
-
-	retNodes := []*Node{}
-	node := n
-	for {
-		retNodes = append(retNodes, node)
-
-		prevNode, ok := previous[node.ID]
-		if !ok || node.ID == prevNode.ID {
-			break
-		}
-		node = prevNode
-	}
-
-	if node.ID != target.ID {
-		return []*Node{}
-	}
-
-	return retNodes
+	return []*Node{}
 }
 
 // LookupParents returns the associated parents edge of a node

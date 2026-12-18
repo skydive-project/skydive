@@ -36,6 +36,46 @@ func newGraph(t *testing.T) *Graph {
 	return NewGraph("testhost", b, "graph-test")
 }
 
+func TestLookupShortestPathMultipleMatches(t *testing.T) {
+	g := newGraph(t)
+	node := func(id Identifier, name string) *Node {
+		t.Helper()
+		n, err := g.NewNode(id, Metadata{"Name": name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	link := func(parent, child *Node, kind string) {
+		t.Helper()
+		if _, err := g.NewEdge(GenID(), parent, child, Metadata{"Kind": kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	start := node("pod", "pod")
+	a, b := node("a", "interface"), node("b", "interface")
+	local, remote := node("local", "lo"), node("remote", "lo")
+	node("isolated", "lo")
+	link(start, b, "local")
+	link(a, start, "local")
+	link(a, b, "local")
+	link(b, local, "local")
+	link(a, local, "local")
+	link(start, remote, "association")
+
+	// Repeated traversals must agree regardless of the backend's map order.
+	for i := 0; i < 20; i++ {
+		target := Metadata{"Name": "lo"}
+		assert.Equal(t, []*Node{start, remote}, g.LookupShortestPath(start, target, nil))
+		assert.Equal(t, []*Node{start, a, local}, g.LookupShortestPath(start, target, Metadata{"Kind": "local"}))
+		assert.Equal(t, []*Node{start, a}, g.LookupShortestPath(start, Metadata{"Name": "interface"}, nil))
+	}
+	assert.Equal(t, []*Node{start}, g.LookupShortestPath(start, Metadata{"Name": "pod"}, nil))
+	assert.Empty(t, g.LookupShortestPath(start, Metadata{"Name": "absent"}, nil))
+	assert.Empty(t, g.LookupShortestPath(start, Metadata{"Name": "lo"}, Metadata{"Kind": "blocked"}))
+}
+
 func TestLinks(t *testing.T) {
 	g := newGraph(t)
 
