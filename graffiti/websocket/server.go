@@ -56,6 +56,7 @@ type Server struct {
 type ServerOpts struct {
 	WriteCompression bool
 	QueueSize        int
+	MaxMessageSize   int64 // Maximum received message size in bytes. Nonpositive values use 64 MiB.
 	PingDelay        time.Duration
 	PongTimeout      time.Duration
 	Logger           logging.Logger
@@ -152,7 +153,7 @@ func (s *Server) newIncomingClient(conn *websocket.Conn, r *auth.AuthenticatedRe
 	}
 	wsconn.wsSpeaker = c
 
-	conn.SetReadLimit(maxMessageSize)
+	conn.SetReadLimit(messageReadLimit(s.opts.MaxMessageSize))
 	conn.SetReadDeadline(time.Now().Add(s.opts.PongTimeout))
 	conn.SetPongHandler(func(string) error {
 		for _, listener := range s.opts.PongListeners {

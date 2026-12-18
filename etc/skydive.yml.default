@@ -25,6 +25,10 @@ http:
     # debug: false
 
   ws:
+    # Per-message WebSocket read limit in bytes, on clients and servers.
+    # Omitted or nonpositive values use the default of 64 MiB.
+    # max_message_size: 67108864
+
     # WebSocket delay between two pings.
     # ping_delay: 2
 

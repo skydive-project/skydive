@@ -37,6 +37,7 @@ func NewWSClientOpts(authOpts *shttp.AuthenticationOpts) (*websocket.ClientOpts,
 
 	return &websocket.ClientOpts{
 		QueueSize:        GetInt("http.ws.queue_size"),
+		MaxMessageSize:   int64(GetInt("http.ws.max_message_size")),
 		WriteCompression: GetBool("http.ws.enable_write_compression"),
 		TLSConfig:        tlsConfig,
 		AuthOpts:         authOpts,
@@ -58,6 +59,7 @@ func NewWSServerOpts() websocket.ServerOpts {
 	return websocket.ServerOpts{
 		WriteCompression: GetBool("http.ws.enable_write_compression"),
 		QueueSize:        GetInt("http.ws.queue_size"),
+		MaxMessageSize:   int64(GetInt("http.ws.max_message_size")),
 		PingDelay:        pingDelay,
 		PongTimeout:      time.Duration(GetInt("http.ws.pong_timeout"))*time.Second + pingDelay,
 	}
