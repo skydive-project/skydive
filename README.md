@@ -49,6 +49,24 @@ SKYDIVE_ETCD_DATA_DIR=/tmp SKYDIVE_ANALYZER_LISTEN=0.0.0.0:8082 sudo -E /usr/loc
 
 Open a browser to http://localhost:8082 to access the analyzer Web UI.
 
+#### Run the standalone binary with systemd
+
+On Linux, install the binary as root at `/usr/local/bin/skydive`. Stop
+any existing Skydive agent, analyzer or foreground instance first. From
+the repository root, install and start the [all-in-one unit](contrib/systemd/skydive-allinone.service).
+
+```console
+sudo install -m 0644 contrib/systemd/skydive-allinone.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now skydive-allinone.service
+sudo systemctl status skydive-allinone.service
+```
+
+The unit runs as root, binds the APIs to loopback and keeps embedded
+etcd data in `/var/lib/skydive/etcd`. Open http://127.0.0.1:8082 locally.
+To stop the service and disable startup, run
+`sudo systemctl disable --now skydive-allinone.service`.
+
 ### Helm
 
 If you are using Kubernetes then you can deploy skydive using helm directly from Git:

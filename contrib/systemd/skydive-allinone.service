@@ -1,0 +1,19 @@
+[Unit]
+Description=Skydive analyzer and agent
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+StateDirectory=skydive
+Environment=SKYDIVE_ETCD_DATA_DIR=/var/lib/skydive/etcd
+Environment=SKYDIVE_ETCD_LISTEN=127.0.0.1:12379
+Environment=SKYDIVE_ANALYZER_LISTEN=127.0.0.1:8082
+Environment=SKYDIVE_AGENT_LISTEN=127.0.0.1:8081
+ExecStart=/usr/local/bin/skydive allinone
+KillMode=mixed
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target
