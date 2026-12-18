@@ -183,7 +183,7 @@ func addCaptureFlags(cmd *cobra.Command) {
 	cmd.Flags().Uint32VarP(&samplingRate, "samplingrate", "", 1, "sampling Rate for SFlow Flow Sampling, 0 - no flow samples, default: 1")
 	cmd.Flags().Uint32VarP(&pollingInterval, "pollinginterval", "", 10, "polling Interval for SFlow Counter Sampling, 0 - no counter samples, default: 10")
 	cmd.Flags().IntVarP(&headerSize, "header-size", "", 0, fmt.Sprintf("header size of packet used, default: %d", flow.MaxCaptureLength))
-	cmd.Flags().IntVarP(&rawPacketLimit, "rawpacket-limit", "", 0, "set the limit of raw packet captured, 0 no packet, -1 infinite, default: 0")
+	cmd.Flags().IntVarP(&rawPacketLimit, "rawpacket-limit", "", 0, fmt.Sprintf("maximum raw packets per flow (0-%d, 0 disables storage)", flow.MaxRawPacketLimit))
 	cmd.Flags().BoolVarP(&extraTCPMetric, "extra-tcp-metric", "", false, "add additional TCP metric to flows, default: false")
 	cmd.Flags().BoolVarP(&ipDefrag, "ip-defrag", "", false, "defragment IPv4 packets, default: false")
 	cmd.Flags().BoolVarP(&reassembleTCP, "reassamble-tcp", "", false, "reassemble TCP packets, default: false")
