@@ -32,6 +32,7 @@ import (
 // gendecoder
 type InterfaceMetric struct {
 	Collisions        int64 `json:"Collisions,omitempty"`
+	FlowCount         int64 `json:"FlowCount,omitempty"`
 	Multicast         int64 `json:"Multicast,omitempty"`
 	RxBytes           int64 `json:"RxBytes,omitempty"`
 	RxCompressed      int64 `json:"RxCompressed,omitempty"`
@@ -94,6 +95,7 @@ func (im *InterfaceMetric) Add(m common.Metric) common.Metric {
 
 	return &InterfaceMetric{
 		Collisions:        im.Collisions + om.Collisions,
+		FlowCount:         im.FlowCount + om.FlowCount,
 		Multicast:         im.Multicast + om.Multicast,
 		RxBytes:           im.RxBytes + om.RxBytes,
 		RxCompressed:      im.RxCompressed + om.RxCompressed,
@@ -127,6 +129,7 @@ func (im *InterfaceMetric) Sub(m common.Metric) common.Metric {
 
 	return &InterfaceMetric{
 		Collisions:        im.Collisions - om.Collisions,
+		FlowCount:         im.FlowCount - om.FlowCount,
 		Multicast:         im.Multicast - om.Multicast,
 		RxBytes:           im.RxBytes - om.RxBytes,
 		RxCompressed:      im.RxCompressed - om.RxCompressed,
@@ -158,6 +161,7 @@ func (im *InterfaceMetric) Sub(m common.Metric) common.Metric {
 func (im *InterfaceMetric) IsZero() bool {
 	// sum as these numbers can't be <= 0
 	return (im.Collisions +
+		im.FlowCount +
 		im.Multicast +
 		im.RxBytes +
 		im.RxCompressed +
@@ -185,6 +189,7 @@ func (im *InterfaceMetric) IsZero() bool {
 func (im *InterfaceMetric) applyRatio(ratio float64) *InterfaceMetric {
 	return &InterfaceMetric{
 		Collisions:        int64(float64(im.Collisions) * ratio),
+		FlowCount:         int64(float64(im.FlowCount) * ratio),
 		Multicast:         int64(float64(im.Multicast) * ratio),
 		RxBytes:           int64(float64(im.RxBytes) * ratio),
 		RxCompressed:      int64(float64(im.RxCompressed) * ratio),

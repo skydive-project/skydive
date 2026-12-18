@@ -24,6 +24,7 @@ import (
 
 func TestSlice(t *testing.T) {
 	m := &InterfaceMetric{
+		FlowCount: 100,
 		RxBytes:   100,
 		RxPackets: 100,
 		TxBytes:   100,
@@ -34,6 +35,7 @@ func TestSlice(t *testing.T) {
 	s1, s2 := m.Split(25)
 
 	expected := &InterfaceMetric{
+		FlowCount: 25,
 		RxBytes:   25,
 		RxPackets: 25,
 		TxBytes:   25,
@@ -47,6 +49,7 @@ func TestSlice(t *testing.T) {
 	}
 
 	expected = &InterfaceMetric{
+		FlowCount: 75,
 		RxBytes:   75,
 		RxPackets: 75,
 		TxBytes:   75,
