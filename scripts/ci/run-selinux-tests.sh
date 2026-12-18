@@ -35,14 +35,13 @@ EOF
 
 function run_functional_tests {
   vagrant ssh-config > vagrant-ssh-config
-  scp -F vagrant-ssh-config $root/tests/functionals analyzer1:
-  rsync -av -e 'ssh -F vagrant-ssh-config' $root/tests/pcaptraces analyzer1:
+  scp -F vagrant-ssh-config $root/scripts/test.sh analyzer1:
   ANALYZER1_IP=$(vagrant ssh-config analyzer1 | grep HostName | awk '{print $2}')
 
   vagrant ssh analyzer1 -c 'for i in $(find /proc/sys/net/bridge/ -type f) ; do echo 0 | sudo tee $i ; done'
   vagrant ssh analyzer1 -c 'sudo iptables -F ; sudo iptables -P FORWARD ACCEPT'
 
-  vagrant ssh analyzer1 -c "SKYDIVE_ANALYZERS=\"$ANALYZER1_IP:8082\" sudo -E ./functionals -analyzer.listen $ANALYZER1_IP:8082 -test.v"
+  vagrant ssh analyzer1 -c "chmod +x test.sh && ./test.sh -a $ANALYZER1_IP:8082 -e 1 -c -i"
 
   if [ "$DEPLOYMENT_MODE" = "package" ]; then
       echo "===== ausearch AVC on analyzer1 ======"
