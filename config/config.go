@@ -21,8 +21,11 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -273,7 +276,69 @@ func checkConfig() error {
 		return err
 	}
 
-	return checkPositiveInt("etcd.max_snap_files")
+	if err := checkPositiveInt("etcd.max_snap_files"); err != nil {
+		return err
+	}
+
+	return checkStorageURLs()
+}
+
+// Keep the endpoint out of errors because it may contain credentials.
+func validStorageURL(endpoint string) bool {
+	// Clients append API paths to the base URL.
+	if strings.ContainsAny(endpoint, "?#") {
+		return false
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	if strings.HasPrefix(u.Host, "[") {
+		ip, err := netip.ParseAddr(u.Hostname())
+		if err != nil || !ip.Is6() {
+			return false
+		}
+	} else if strings.Contains(u.Hostname(), ":") {
+		return false
+	}
+	if u.Port() != "" {
+		if _, _, err := net.SplitHostPort(u.Host); err != nil {
+			return false
+		}
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		return err == nil && port > 0
+	}
+	return true
+}
+
+func checkStorageURLs() error {
+	for name := range cfg.GetStringMap("storage") {
+		key := "storage." + name
+		switch cfg.GetString(key + ".driver") {
+		case "elasticsearch":
+			// NewESConfig gives the old single host priority over hosts.
+			if host := cfg.GetString(key + ".host"); host != "" {
+				if strings.Contains(host, "://") || !validStorageURL("http://"+host) {
+					return fmt.Errorf("invalid %s.host: expected host or host:port without a scheme", key)
+				}
+				continue
+			}
+			hosts := cfg.GetStringSlice(key + ".hosts")
+			if len(hosts) == 0 {
+				return fmt.Errorf("%s.hosts must contain at least one URL", key)
+			}
+			for i, host := range hosts {
+				if !validStorageURL(host) {
+					return fmt.Errorf("invalid %s.hosts[%d]: expected an HTTP or HTTPS URL", key, i)
+				}
+			}
+		case "orientdb":
+			if !validStorageURL(cfg.GetString(key + ".addr")) {
+				return fmt.Errorf("invalid %s.addr: expected an HTTP or HTTPS URL", key)
+			}
+		}
+	}
+	return nil
 }
 
 func setStorageDefaults() {

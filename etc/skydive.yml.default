@@ -383,11 +383,22 @@ opencontrail:
   # mpls_udp_port: 51234
 
 storage:
+  # Check a configuration before starting a service with
+  # skydive --conf /path/to/skydive.yml version
+  # Storage URLs use http:// or https:// followed by a hostname, IPv4
+  # address or bracketed IPv6 address. Ports are optional (1-65535).
+  # Omit query strings and fragments from the base URL.
+  # Validation checks syntax only. It does not connect to the server.
   # Elasticsearch backend information.
   myelasticsearch:
     # driver: elasticsearch
+    # Each entry needs a scheme. An optional path can identify a proxy.
+    # The legacy singular host (e.g. host: index.example.org:9200) takes
+    # precedence over hosts, omits the scheme and always uses HTTP.
     # hosts:
     #   - http://127.0.0.1:9200
+    #   - https://index.example.org
+    #   - https://[::1]:9200
 
     # Disable TLS certificate verification
     # Default: false
@@ -451,6 +462,7 @@ storage:
   # OrientDB backend information.
   myorientdb:
     # driver: orientdb
+    # Use one HTTP or HTTPS URL, with the same address syntax as above.
     # addr: http://127.0.0.1:2480
     # database: Skydive
     # username: root

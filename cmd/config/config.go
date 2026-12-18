@@ -19,6 +19,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/skydive-project/skydive/config"
 )
@@ -30,16 +31,17 @@ const (
 // LoadConfiguration from a configuration file
 // If no configuration file are given, try to load the default configuration file /etc/skydive/skydive.yml
 func LoadConfiguration(cfgBackend string, cfgFiles []string) error {
-	if len(cfgFiles) == 0 {
-		config.InitConfig(cfgBackend, []string{defaultConfigurationFile})
-		if err := config.InitLogging(); err != nil {
-			return fmt.Errorf("Failed to initialize logging system: %s", err.Error())
-		}
-		return nil
+	useDefault := len(cfgFiles) == 0
+	if useDefault {
+		cfgFiles = []string{defaultConfigurationFile}
 	}
 
 	if err := config.InitConfig(cfgBackend, cfgFiles); err != nil {
-		return fmt.Errorf("Failed to initialize config: %s", err.Error())
+		// Only a missing implicit file is optional. Report malformed settings
+		// regardless of how the configuration file was selected.
+		if !useDefault || cfgBackend != "file" || !os.IsNotExist(err) {
+			return fmt.Errorf("Failed to initialize config: %w", err)
+		}
 	}
 
 	if err := config.InitLogging(); err != nil {
