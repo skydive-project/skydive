@@ -535,11 +535,22 @@ func (c *Client) Scroll(hits chan<- *elastic.SearchHit, query elastic.Query, opt
 	scrollQuery := c.esClient.Scroll(indices...).Query(query).Size(scrollBatchSize)
 	for {
 		results, err := scrollQuery.Do(context.Background())
+		if err != nil && err != io.EOF {
+			return err
+		}
+		// An empty page is returned with io.EOF even if some shards failed.
+		// Inspect its status before treating it as the end of the scroll.
+		if results == nil || results.Hits == nil {
+			return errors.New("missing Elasticsearch scroll results")
+		}
+		if results.TimedOut || results.TerminatedEarly {
+			return errors.New("Elasticsearch scroll timed out or terminated early")
+		}
+		if results.Shards != nil && results.Shards.Failed > 0 {
+			return fmt.Errorf("Elasticsearch scroll failed on %d shards", results.Shards.Failed)
+		}
 		if err == io.EOF {
 			return nil // all results retrieved
-		}
-		if err != nil {
-			return err // something went wrong
 		}
 
 		// Send the hits to the hits channel

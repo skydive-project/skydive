@@ -19,11 +19,11 @@ package graph
 
 import (
 	"errors"
+	"fmt"
 	"sync/atomic"
 
 	etcd "github.com/skydive-project/skydive/graffiti/etcd/client"
 	"github.com/skydive-project/skydive/graffiti/filters"
-	"github.com/skydive-project/skydive/graffiti/logging"
 	"github.com/skydive-project/skydive/graffiti/service"
 )
 
@@ -47,6 +47,7 @@ type CachedBackend struct {
 	cacheMode      atomic.Value
 	listeners      []PersistentBackendListener
 	masterElection etcd.MasterElection
+	startErr       error
 }
 
 // SetMode set cache mode
@@ -232,18 +233,21 @@ func (c *CachedBackend) IsHistorySupported() bool {
 
 // OnStarted implements PersistentBackendListener interface
 func (c *CachedBackend) OnStarted() {
+	c.startErr = nil
 	if c.persistent != nil && c.masterElection.IsMaster() {
 		regexFilter, _ := filters.NewRegexFilter("Origin", string(c.serviceType)+"\\..*")
 		originFilter := &filters.Filter{RegexFilter: regexFilter}
 
 		if err := c.persistent.FlushElements(NewElementFilter(originFilter)); err != nil {
-			logging.GetLogger().Errorf("failed to flush elements: %s", err)
+			c.startErr = fmt.Errorf("flush persistent graph: %w", err)
+			return
 		}
 
 		g := NewGraph(c.host, c.memory, Origin(c.host, c.serviceType))
 		elementFilter := NewElementFilter(filters.NewNotFilter(originFilter))
 		if err := c.persistent.Sync(g, elementFilter); err != nil {
-			logging.GetLogger().Errorf("failed to synchronize persistent backend with in memory graph: %s", err)
+			c.startErr = fmt.Errorf("synchronize persistent graph: %w", err)
+			return
 		}
 	}
 
@@ -257,7 +261,11 @@ func (c *CachedBackend) Start() error {
 	c.masterElection.StartAndWait()
 
 	if c.persistent != nil {
-		return c.persistent.Start()
+		// Both persistent backends call OnStarted synchronously from Start.
+		if err := c.persistent.Start(); err != nil {
+			return err
+		}
+		return c.startErr
 	} else {
 		for _, listener := range c.listeners {
 			listener.OnStarted()
