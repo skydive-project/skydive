@@ -33,6 +33,8 @@ import (
 	"github.com/google/gopacket/pcap"
 	fl "github.com/skydive-project/skydive/flow/layers"
 	"github.com/skydive-project/skydive/graffiti/filters"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestFlowReflection(t *testing.T) {
@@ -118,10 +120,13 @@ func TestFlowSimpleIPv4(t *testing.T) {
 func TestFlowsDNS(t *testing.T) {
 	timeStr := []string{"2019-06-06T06:40:14.984235+03:00", "2019-06-06T06:40:24.62057+03:00", "2019-06-06T06:40:32.546622+03:00",
 		"2019-06-06T06:40:45.385335+03:00", "2019-06-06T06:40:45.395144+03:00", "2019-06-06T06:40:45.40624+03:00"}
-	times := make([]time.Time, 0, 6)
+	times := make([]*timestamppb.Timestamp, 0, len(timeStr))
 	for _, s := range timeStr {
-		t, _ := time.Parse(time.RFC3339Nano, s)
-		times = append(times, t)
+		parsed, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		times = append(times, timestamppb.New(parsed))
 	}
 	opts := TableOpts{ExtraTCPMetric: true, ReassembleTCP: true, IPDefrag: true, ExtraLayers: ExtraLayers(2)}
 	expected := []*Flow{
@@ -159,21 +164,21 @@ func TestFlowsDNS(t *testing.T) {
 				QDCount:      1,
 				ANCount:      2,
 				NSCount:      1,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "c.go-mpulse.net",
 						Type:  "AAAA",
 						Class: "IN",
 					},
 				},
-				Answers: []fl.DNSResourceRecord{
+				Answers: []*fl.DNSResourceRecord{
 					{
 						Name:       "c.go-mpulse.net",
 						Type:       "CNAME",
 						Class:      "IN",
 						TTL:        728,
 						DataLength: 33,
-						CNAME:      "wildcard.go-mpulse.net.edgekey.net",
+						CName:      "wildcard.go-mpulse.net.edgekey.net",
 					},
 					{
 						Name:       "wildcard.go-mpulse.net.edgekey.net",
@@ -181,10 +186,10 @@ func TestFlowsDNS(t *testing.T) {
 						Class:      "IN",
 						TTL:        2924,
 						DataLength: 21,
-						CNAME:      "e4518.x.akamaiedge.net",
+						CName:      "e4518.x.akamaiedge.net",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "x.akamaiedge.net",
 						Type:       "SOA",
@@ -240,14 +245,14 @@ func TestFlowsDNS(t *testing.T) {
 				ANCount:      2,
 				NSCount:      3,
 				ARCount:      5,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "fedoraproject.org",
 						Type:  "AAAA",
 						Class: "IN",
 					},
 				},
-				Answers: []fl.DNSResourceRecord{
+				Answers: []*fl.DNSResourceRecord{
 					{
 						Name:       "fedoraproject.org",
 						Type:       "AAAA",
@@ -265,7 +270,7 @@ func TestFlowsDNS(t *testing.T) {
 						IP:         "2604:1580:fe00:0:dead:beef:cafe:fed1",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "fedoraproject.org",
 						Type:       "NS",
@@ -291,7 +296,7 @@ func TestFlowsDNS(t *testing.T) {
 						NS:         "ns05.fedoraproject.org",
 					},
 				},
-				Additionals: []fl.DNSResourceRecord{
+				Additionals: []*fl.DNSResourceRecord{
 					{
 						Name:       "ns02.fedoraproject.org",
 						Type:       "A",
@@ -369,14 +374,14 @@ func TestFlowsDNS(t *testing.T) {
 				ResponseCode: "No Error",
 				QDCount:      1,
 				NSCount:      1,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "ipv4.adrta.com",
 						Type:  "AAAA",
 						Class: "IN",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "adrta.com",
 						Type:       "SOA",
@@ -432,14 +437,14 @@ func TestFlowsDNS(t *testing.T) {
 				ANCount:      9,
 				NSCount:      3,
 				ARCount:      4,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "fedoraproject.org",
 						Type:  "A",
 						Class: "IN",
 					},
 				},
-				Answers: []fl.DNSResourceRecord{
+				Answers: []*fl.DNSResourceRecord{
 					{
 						Name:       "fedoraproject.org",
 						Type:       "A",
@@ -513,7 +518,7 @@ func TestFlowsDNS(t *testing.T) {
 						IP:         "152.19.134.142",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "fedoraproject.org",
 						Type:       "NS",
@@ -539,7 +544,7 @@ func TestFlowsDNS(t *testing.T) {
 						NS:         "ns05.fedoraproject.org",
 					},
 				},
-				Additionals: []fl.DNSResourceRecord{
+				Additionals: []*fl.DNSResourceRecord{
 					{
 						Name:       "ns02.fedoraproject.org",
 						Type:       "A",
@@ -611,21 +616,21 @@ func TestFlowsDNS(t *testing.T) {
 				ANCount:      2,
 				NSCount:      8,
 				ARCount:      6,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "www.github.com",
 						Type:  "A",
 						Class: "IN",
 					},
 				},
-				Answers: []fl.DNSResourceRecord{
+				Answers: []*fl.DNSResourceRecord{
 					{
 						Name:       "www.github.com",
 						Type:       "CNAME",
 						Class:      "IN",
 						TTL:        2154,
 						DataLength: 2,
-						CNAME:      "github.com",
+						CName:      "github.com",
 					},
 					{
 						Name:       "github.com",
@@ -636,7 +641,7 @@ func TestFlowsDNS(t *testing.T) {
 						IP:         "140.82.118.4",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "github.com",
 						Type:       "NS",
@@ -702,7 +707,7 @@ func TestFlowsDNS(t *testing.T) {
 						NS:         "ns1.p16.dynect.net",
 					},
 				},
-				Additionals: []fl.DNSResourceRecord{
+				Additionals: []*fl.DNSResourceRecord{
 					{
 						Name:       "ns1.p16.dynect.net",
 						Type:       "A",
@@ -788,14 +793,14 @@ func TestFlowsDNS(t *testing.T) {
 				ResponseCode: "No Error",
 				QDCount:      1,
 				NSCount:      1,
-				Questions: []fl.DNSQuestion{
+				Questions: []*fl.DNSQuestion{
 					{
 						Name:  "github.com",
 						Type:  "AAAA",
 						Class: "IN",
 					},
 				},
-				Authorities: []fl.DNSResourceRecord{
+				Authorities: []*fl.DNSResourceRecord{
 					{
 						Name:       "github.com",
 						Type:       "SOA",
@@ -1068,7 +1073,7 @@ func compareDNSTXTs(expected, tested []string) bool {
 	return true
 }
 
-func compareDNSQuestions(expected, tested []fl.DNSQuestion) bool {
+func compareDNSQuestions(expected, tested []*fl.DNSQuestion) bool {
 	if expected == nil && tested == nil {
 		return true
 	}
@@ -1081,7 +1086,7 @@ func compareDNSQuestions(expected, tested []fl.DNSQuestion) bool {
 	for _, e := range expected {
 		found := false
 		for _, t := range tested {
-			if e.Name == t.Name && e.Type == t.Type && e.Class == t.Class {
+			if e != nil && t != nil && e.Name == t.Name && e.Type == t.Type && e.Class == t.Class {
 				found = true
 			}
 		}
@@ -1093,7 +1098,7 @@ func compareDNSQuestions(expected, tested []fl.DNSQuestion) bool {
 	return true
 }
 
-func compareDNSResourceRecords(expected, tested []fl.DNSResourceRecord) bool {
+func compareDNSResourceRecords(expected, tested []*fl.DNSResourceRecord) bool {
 	if expected == nil && tested == nil {
 		return true
 	}
@@ -1106,8 +1111,8 @@ func compareDNSResourceRecords(expected, tested []fl.DNSResourceRecord) bool {
 	for _, e := range expected {
 		found := false
 		for _, t := range tested {
-			if e.Name == t.Name && e.Type == t.Type && e.Class == t.Class && e.TTL == t.TTL &&
-				e.DataLength == t.DataLength && e.IP == t.IP && e.NS == t.NS && e.CNAME == t.CNAME &&
+			if e != nil && t != nil && e.Name == t.Name && e.Type == t.Type && e.Class == t.Class && e.TTL == t.TTL &&
+				e.DataLength == t.DataLength && e.IP == t.IP && e.NS == t.NS && e.CName == t.CName &&
 				e.PTR == t.PTR && compareDNSTXTs(e.TXTs, t.TXTs) && compareDNSSOA(e.SOA, t.SOA) &&
 				compareDNSSRV(e.SRV, t.SRV) && compareDNSMX(e.MX, t.MX) {
 				found = true
@@ -1132,7 +1137,7 @@ func compareDNSLayer(expected, tested *fl.DNS) bool {
 	if expected.ID != tested.ID || expected.QR != tested.QR || expected.OpCode != tested.OpCode ||
 		expected.RD != tested.RD || expected.RA != tested.RA || expected.Z != tested.Z || expected.ResponseCode != tested.ResponseCode ||
 		expected.QDCount != tested.QDCount || expected.ANCount != tested.ANCount || expected.NSCount != tested.NSCount ||
-		expected.ARCount != tested.ARCount || expected.Timestamp.UTC() != tested.Timestamp.UTC() {
+		expected.ARCount != tested.ARCount || !proto.Equal(expected.Timestamp, tested.Timestamp) {
 		return false
 	}
 
@@ -1583,7 +1588,6 @@ func TestPCAPL3TrackingID(t *testing.T) {
 // Ethernet/VLAN/VLAN/VLAN/IPv4/ICMPv4
 // Ethernet/VLAN/VLAN/IPv4/ICMPv4
 // Ethernet/VLAN/IPv4/ICMPv4
-//
 func TestVlansQinQ(t *testing.T) {
 	expected := []*Flow{
 		{
