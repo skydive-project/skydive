@@ -18,6 +18,9 @@
 package flow
 
 import (
+	"fmt"
+	"net/http"
+
 	"github.com/golang/protobuf/proto"
 
 	"github.com/skydive-project/skydive/config"
@@ -49,30 +52,45 @@ func (f *WSTableClient) lookupFlows(flowset chan *FlowSet, host string, flowSear
 		return
 	}
 
-	var reply TableReply
-	if resp == nil || proto.Unmarshal(resp.Obj, &reply) != nil {
-		logging.GetLogger().Errorf("Error returned while reading TableReply from: %s", host)
-		flowset <- NewFlowSet()
-	}
-
-	fs := NewFlowSet()
-	context := MergeContext{
+	fs, err := decodeTableReply(resp, MergeContext{
 		Sort:      flowSearchQuery.Sort,
 		SortBy:    flowSearchQuery.SortBy,
 		SortOrder: flowSearchQuery.SortOrder,
 		Dedup:     flowSearchQuery.Dedup,
 		DedupBy:   flowSearchQuery.DedupBy,
+	})
+	if err != nil {
+		logging.GetLogger().Errorf("Error reading TableReply from %s: %s", host, err)
+		fs = NewFlowSet()
 	}
+	flowset <- fs
+}
+
+func decodeTableReply(resp *ws.StructMessage, context MergeContext) (*FlowSet, error) {
+	if resp == nil {
+		return nil, fmt.Errorf("missing table reply")
+	}
+	if resp.Status >= http.StatusBadRequest {
+		return nil, fmt.Errorf("table query failed with status %d", resp.Status)
+	}
+
+	var reply TableReply
+	if err := decodeTableMessage(resp, &reply); err != nil {
+		return nil, err
+	}
+
+	// The nested flow sets always use protobuf, even in a JSON reply.
+	fs := NewFlowSet()
 	for _, b := range reply.FlowSetBytes {
 		var f FlowSet
 		if err := proto.Unmarshal(b, &f); err != nil {
-			logging.GetLogger().Errorf("Error returned while reading TableReply from: %s", host)
-			flowset <- NewFlowSet()
+			return nil, err
 		}
-
-		fs.Merge(&f, context)
+		if err := fs.Merge(&f, context); err != nil {
+			return nil, err
+		}
 	}
-	flowset <- fs
+	return fs, nil
 }
 
 // LookupFlows query flow table based on a filter search query

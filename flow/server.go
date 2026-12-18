@@ -18,6 +18,10 @@
 package flow
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+
 	"github.com/golang/protobuf/proto"
 
 	"github.com/skydive-project/skydive/graffiti/logging"
@@ -34,15 +38,31 @@ type WSTableServer struct {
 	TableAllocator *TableAllocator
 }
 
+// A protobuf WebSocket envelope can carry JSON if its payload does not
+// implement the custom protobuf marshaler. Use the payload's own format.
+func decodeTableMessage(msg *ws.StructMessage, dst proto.Message) error {
+	switch msg.Format {
+	case ws.Format_Json:
+		return json.Unmarshal(msg.Obj, dst)
+	case ws.Format_Protobuf:
+		return proto.Unmarshal(msg.Obj, dst)
+	default:
+		return fmt.Errorf("unsupported flow table message format %d", msg.Format)
+	}
+}
+
 // OnTableQuery event
 func (s *WSTableServer) OnTableQuery(c ws.Speaker, msg *ws.StructMessage) {
 	var query TableQuery
-	if err := proto.Unmarshal(msg.Obj, &query); err != nil {
-		logging.GetLogger().Errorf("Unable to decode search flow message %v", msg)
-		return
+	var result *TableReply
+	if err := decodeTableMessage(msg, &query); err != nil {
+		logging.GetLogger().Errorf("Unable to decode search flow message %s: %s", msg.UUID, err)
+		result = &TableReply{Status: http.StatusBadRequest}
+	} else if r := query.GetQuery().GetPaginationRange(); r != nil && (r.From < 0 || r.To < r.From || int64(int(r.To)) != r.To) {
+		result = &TableReply{Status: http.StatusBadRequest}
+	} else {
+		result = s.TableAllocator.QueryTable(&query)
 	}
-
-	result := s.TableAllocator.QueryTable(&query)
 	reply := msg.Reply(result, "TableResult", int(result.Status))
 	c.SendMessage(reply)
 }
