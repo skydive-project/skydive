@@ -15,8 +15,8 @@
 # The path where go binaries have to be installed
 GOROOT=${GOROOT:-/opt/go}
 
-# golang version. Skydive needs at least version 1.14
-GO_VERSION=${GO_VERSION:-1.14.x}
+# Use a concrete release matching the Go 1.21 toolchain in go.mod.
+GO_VERSION=${GO_VERSION:-1.21.13}
 
 # GOPATH where the go src, pkgs are installed
 GOPATH=/opt/stack/go
@@ -85,21 +85,33 @@ function install_protoc {
 }
 
 function install_go {
-    if [[ `uname -m` == *"64" ]]; then
-        arch=amd64
-    else
-        arch=386
-    fi
+    local arch archive stage
+    if [ ! -x "$GOROOT/bin/go" ]; then
+        case "$(uname -m)" in
+            x86_64|amd64) arch=amd64 ;;
+            i?86) arch=386 ;;
+            aarch64|arm64) arch=arm64 ;;
+            ppc64le|s390x) arch=$(uname -m) ;;
+            *) echo "Unsupported Go architecture: $(uname -m)" >&2; return 1 ;;
+        esac
 
-    if [ ! -d $GOROOT ]; then
-        sudo mkdir -p $GOROOT
-        safe_chown -R $STACK_USER $GOROOT
-        safe_chmod 0755 $GOROOT
-        curl -s -L https://storage.googleapis.com/golang/go$GO_VERSION.linux-$arch.tar.gz | tar -C `dirname $GOROOT` -xzf -
+        sudo mkdir -p "$GOROOT" || return 1
+        safe_chown "$STACK_USER" "$GOROOT" || return 1
+        safe_chmod 0755 "$GOROOT" || return 1
+        stage=$(mktemp -d) || return 1
+        archive="$stage/release.tar.gz"
+        if ! curl -fsSL --retry 3 -o "$archive" "https://go.dev/dl/go${GO_VERSION}.linux-${arch}.tar.gz" ||
+           ! tar -C "$stage" -xzf "$archive" ||
+           [ ! -x "$stage/go/bin/go" ] ||
+           ! cp -a "$stage/go/." "$GOROOT/"; then
+            rm -rf -- "$stage"
+            return 1
+        fi
+        rm -rf -- "$stage"
     fi
-    export GOROOT=$GOROOT
-    export PATH=$PATH:$GOROOT/bin:$GOPATH/bin
-    export GOPATH=$GOPATH
+    export GOROOT
+    export PATH="$GOROOT/bin:$PATH:$GOPATH/bin"
+    export GOPATH
 }
 
 function download_elasticsearch {
@@ -188,7 +200,7 @@ function stop_elasticsearch {
 
 function pre_install_skydive {
     install_protoc
-    install_go
+    install_go || return 1
     if [ ${USE_ELASTICSEARCH} -eq 1 ]; then
         if is_service_enabled skydive-analyzer; then
             download_elasticsearch
@@ -378,7 +390,7 @@ function stop_skydive {
 if is_service_enabled skydive-agent || is_service_enabled skydive-analyzer ; then
     if [[ "$1" == "stack" ]]; then
         if [[ "$2" == "pre-install" ]]; then
-            pre_install_skydive
+            pre_install_skydive || return 1
         elif [[ "$2" == "install" ]]; then
             install_skydive
         elif [[ "$2" == "post-config" ]]; then
