@@ -49,6 +49,8 @@ SKYDIVE_ETCD_DATA_DIR=/tmp SKYDIVE_ANALYZER_LISTEN=0.0.0.0:8082 sudo -E /usr/loc
 
 Open a browser to http://localhost:8082 to access the analyzer Web UI.
 
+The example binds the analyzer to all IPv4 interfaces (`0.0.0.0:8082`). To restrict access to this host, replace that value with `127.0.0.1:8082`. Remote agents cannot connect to the loopback address.
+
 ### Helm
 
 If you are using Kubernetes then you can deploy skydive using helm directly from Git:
