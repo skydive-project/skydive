@@ -35,8 +35,22 @@ ifeq ($(OS_DEB),Y)
 endif
 endif
 
+# Static builds default to disabling libvirt because static libvirt libraries
+# are rarely available. An explicit WITH_LIBVIRT_GO value from the environment
+# or the command line is kept so a static build can enable libvirt when the
+# required static libraries are installed.
+ifeq ($(origin WITH_LIBVIRT_GO),file)
+  STATIC_WITH_LIBVIRT_GO := false
+else
+  STATIC_WITH_LIBVIRT_GO := $(WITH_LIBVIRT_GO)
+endif
+
 STATIC_LIBS_ABS := $(addprefix $(STATIC_DIR)/,$(STATIC_LIBS))
-STATIC_BUILD_TAGS := $(filter-out libvirt,$(BUILD_TAGS))
+ifeq ($(STATIC_WITH_LIBVIRT_GO), true)
+  STATIC_BUILD_TAGS := $(filter-out libvirt,$(BUILD_TAGS)) libvirt
+else
+  STATIC_BUILD_TAGS := $(filter-out libvirt,$(BUILD_TAGS))
+endif
 
 .PHONY: static install.static
 static install.static: skydive.static
@@ -62,4 +76,4 @@ build.static: genlocalfiles .build.static
 
 .PHONY: skydive.static
 skydive.static: genlocalfiles
-	make .install.static WITH_LIBVIRT_GO=false
+	make .install.static WITH_LIBVIRT_GO=$(STATIC_WITH_LIBVIRT_GO)
