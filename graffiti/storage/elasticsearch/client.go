@@ -271,7 +271,17 @@ func (c *Client) createIndices() error {
 }
 
 func (c *Client) checkServerVersion(host, minimalVersion string) error {
-	vt, err := c.esClient.ElasticsearchVersion(host)
+	// The Elasticsearch client appends a trailing slash to the URL before
+	// pinging, so query parameters such as ?sniff=false would change the
+	// request path. Strip them before asking for the server version.
+	u, err := url.Parse(host)
+	if err != nil {
+		return errors.Wrapf(err, "invalid url for '%s'", host)
+	}
+	u.RawQuery = ""
+	u.Fragment = ""
+
+	vt, err := c.esClient.ElasticsearchVersion(u.String())
 	if err != nil {
 		return errors.Wrapf(err, "unable to retrieve the version for '%s'", host)
 	}
