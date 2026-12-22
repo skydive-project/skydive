@@ -72,7 +72,9 @@ class Authenticate:
         data = {"username": self.username, "password": self.password}
 
         if self.scheme == "https":
-            context = create_ssl_context(insecure, cafile, certfile, keyfile)
+            context = create_ssl_context(
+                self.insecure, self.cafile, self.certfile, self.keyfile
+            )
             handlers.append(
                 request.HTTPSHandler(debuglevel=self.debug, context=context)
             )
