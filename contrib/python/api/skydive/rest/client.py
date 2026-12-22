@@ -101,10 +101,15 @@ class RESTClient:
             encoded_data = None
 
         opener = request.build_opener(*handlers)
-        for k, v in self.cookies.items():
-            opener.append = (k, v)
 
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        cookies = dict(self.cookies)
+        if self.auth.token:
+            cookies.setdefault("authtoken", self.auth.token)
+        if cookies:
+            headers["Cookie"] = "; ".join(
+                "%s=%s" % (k, v) for k, v in cookies.items()
+            )
         req = request.Request(url, data=encoded_data, headers=headers)
         req.get_method = lambda: method
 

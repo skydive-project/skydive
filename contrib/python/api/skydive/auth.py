@@ -72,16 +72,25 @@ class Authenticate:
         data = {"username": self.username, "password": self.password}
 
         if self.scheme == "https":
-            context = create_ssl_context(insecure, cafile, certfile, keyfile)
+            context = create_ssl_context(
+                self.insecure, self.cafile, self.certfile, self.keyfile
+            )
             handlers.append(
                 request.HTTPSHandler(debuglevel=self.debug, context=context)
             )
 
         opener = request.build_opener(*handlers)
-        for k, v in self.cookies.items():
-            opener.append = (k, v)
 
-        req = request.Request(url, data=urlencoder.urlencode(data).encode())
+        headers = {}
+        if self.cookies:
+            headers["Cookie"] = "; ".join(
+                "%s=%s" % (k, v) for k, v in self.cookies.items()
+            )
+        req = request.Request(
+            url,
+            data=urlencoder.urlencode(data).encode(),
+            headers=headers,
+        )
         opener.open(req)
 
         for cookie in self.cookie_jar:

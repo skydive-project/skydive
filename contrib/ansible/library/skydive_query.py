@@ -48,6 +48,11 @@ options:
     password:
         description:
             - password authentication parameter
+    cookies:
+        description:
+            - cookies sent to the analyzer, as a dictionary of cookie names to
+              values; useful when Skydive is configured with http.cookie
+        default: {}
     query:
         description:
             - gremlin query
@@ -86,7 +91,8 @@ def make_query(params):
     restclient = RESTClient(params["analyzer"], scheme=scheme,
                             insecure=params["insecure"],
                             username=params["username"],
-                            password=params["password"])
+                            password=params["password"],
+                            cookies=params["cookies"])
     nodes = restclient.lookup_nodes(params["query"])
     return [node.repr_json() for node in nodes]
 
@@ -98,6 +104,7 @@ def run_module():
         insecure=dict(type='bool', default=False),
         username=dict(type='str', default=""),
         password=dict(type='str', default="", no_log=True),
+        cookies=dict(type='dict', default=dict(), no_log=True),
         query=dict(type='str', required=True),
     )
 
