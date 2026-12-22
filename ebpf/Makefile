@@ -6,11 +6,12 @@ UID ?= $(shell id -u)
 GID ?= $(shell id -g)
 
 .PHONY: clean build-ebpf-docker-image docker-ebpf-build
-.DELETE_ON_ERROR:
 
 ebpf-build: flow-gre.o flow.o
 
 all: clean docker-ebpf-build
+
+.DELETE_ON_ERROR:
 
 %.o: %.c
 	rm -f $@ ebpf.bc
